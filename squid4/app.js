@@ -26,7 +26,9 @@ let toastTimer;
 let chatHistory = [];
 let resetToken = '';
 let authStep = 'login';
-let staticDemo = new URLSearchParams(location.search).get('demo') === '1';
+const staticHosts = new Set(['complaintfile013.netlify.app']);
+let staticDemo = new URLSearchParams(location.search).get('demo') === '1'
+  || staticHosts.has(location.hostname.toLowerCase());
 const demoNow = Date.now();
 const demoTime = (hoursAgo) => new Date(demoNow - hoursAgo * 60 * 60 * 1000).toISOString();
 const demoComplaints = [

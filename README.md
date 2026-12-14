@@ -2,7 +2,10 @@
 
 ResolveTrack is a server-backed Express/SQLite website with real authentication, complaint workflows, and an optional Gemini-powered chatbot. The regular site requires the Node.js server; opening `squid4/index.html` directly is not a working deployment.
 
-**Live site:** <https://complaintfile013.netlify.app>
+**Live demo:** <https://complaintfile013.netlify.app>
+
+The live demo uses the built-in example account:
+`citizen@example.com` / `ResolveTrack123!`
 
 ## Run the website locally
 
