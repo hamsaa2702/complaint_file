@@ -2,6 +2,8 @@
 
 ResolveTrack is a server-backed Express/SQLite website with real authentication, complaint workflows, and an optional Gemini-powered chatbot. The regular site requires the Node.js server; opening `squid4/index.html` directly is not a working deployment.
 
+**Live site:** <https://complaintfile013.netlify.app>
+
 ## Run the website locally
 
 Use Node.js 22 LTS on Windows (64-bit) with the bundled npm. If you have Node.js 26 installed, install the latest Node.js 22.x Windows x64 MSI from the [official Node.js 22 archive](https://nodejs.org/dist/latest-v22.x/) and reopen PowerShell. `better-sqlite3` is a native Node addon; the project pins Node 22 because the current lockfile's version has Windows prebuilt binaries for this supported runtime. The current Node.js 26 runtime is not supported by this dependency version. In PowerShell, from the project directory, confirm the runtime, install the locked dependencies, and verify SQLite before starting:
