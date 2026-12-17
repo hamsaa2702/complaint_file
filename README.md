@@ -8,7 +8,7 @@ ResolveTrack is a complaint-handling workspace for reporting local issues, organ
 
 > **Demo notice:** Sample complaints, locations, departments, activity, and evidence are fictional. The local/static demo does not submit or store real complaints.
 
-**Static preview:** <https://complaintfile013.netlify.app>
+**Static preview:** https://hamsaa2702.github.io/complaint_file/?demo=1
 
 ## Explore the pages
 
