@@ -13,6 +13,11 @@ test('authentication, scoped complaint workflows, evidence, and reports', async 
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'resolvetrack-test-'));
   const databasePath = path.join(directory, 'legacy.db');
   const evidenceDir = path.join(directory, 'evidence');
+  assert.throws(() => createApplication({
+    dbPath: path.join(__dirname, '..', 'squid4', 'must-not-be-public.db'),
+    evidenceDir: path.join(directory, 'public-path-check'),
+    env: { NODE_ENV: 'test' }
+  }), /outside the publicly served website directory/);
   const legacyDb = new Database(databasePath);
   legacyDb.exec(`
     CREATE TABLE complaints (
@@ -33,6 +38,20 @@ test('authentication, scoped complaint workflows, evidence, and reports', async 
     '[]', JSON.stringify([{ title: 'Imported update', note: 'History preserved', by: 'Old staff', at: '2024-01-02T00:00:00.000Z' }]),
     '2024-01-01T00:00:00.000Z', '2024-01-02T00:00:00.000Z'
   );
+  legacyDb.exec(`
+    CREATE TABLE evidence (
+      id TEXT PRIMARY KEY, complaint_id TEXT NOT NULL REFERENCES complaints(id) ON DELETE CASCADE,
+      original_name TEXT NOT NULL, mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL,
+      storage_name TEXT NOT NULL, created_at TEXT NOT NULL
+    )
+  `);
+  legacyDb.prepare(`
+    INSERT INTO evidence (id, complaint_id, original_name, mime_type, size_bytes, storage_name, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    'legacy-evidence', 'CMP-LEGACY', 'legacy-proof.png', 'image/png', 1,
+    'legacy-proof.png', '2024-01-02T00:00:00.000Z'
+  );
   legacyDb.close();
 
   const outboundMessages = [];
@@ -41,6 +60,7 @@ test('authentication, scoped complaint workflows, evidence, and reports', async 
     evidenceDir,
     cookieSecure: false,
     responseTargetHours: 24,
+    maxEvidenceStorageBytes: 9,
     authCodeSecret: 'test-auth-code-secret-0123456789abcdef',
     env: { NODE_ENV: 'test', APP_BASE_URL: 'https://portal.example.test' },
     messaging: {
@@ -51,6 +71,12 @@ test('authentication, scoped complaint workflows, evidence, and reports', async 
       sendSms: async (to, text) => outboundMessages.push({ channel: 'sms', to, text })
     }
   });
+  const migratedEvidenceColumns = application.db.prepare('PRAGMA table_info(evidence)').all();
+  assert.ok(migratedEvidenceColumns.some((column) => column.name === 'description'));
+  const preservedEvidence = application.db.prepare('SELECT original_name, description FROM evidence WHERE id = ?')
+    .get('legacy-evidence');
+  assert.equal(preservedEvidence.original_name, 'legacy-proof.png');
+  assert.equal(preservedEvidence.description, null);
   const server = application.app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -96,6 +122,13 @@ test('authentication, scoped complaint workflows, evidence, and reports', async 
     addUser('staff-water@example.test', 'staff', 'Water Supply Department');
     addUser('staff-road@example.test', 'staff', 'Municipal / Public Works');
     addUser('admin@example.test', 'admin');
+
+    const metaResponse = await request('/api/meta');
+    assert.equal(metaResponse.response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(metaResponse.response.headers.get('x-frame-options'), 'DENY');
+    assert.equal(metaResponse.response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    assert.match(metaResponse.response.headers.get('content-security-policy'), /script-src 'self'/);
+    assert.match(metaResponse.response.headers.get('content-security-policy'), /style-src 'self' 'unsafe-inline'/);
 
     const unauthorized = await request('/api/complaints');
     assert.equal(unauthorized.response.status, 401);
@@ -259,12 +292,43 @@ test('authentication, scoped complaint workflows, evidence, and reports', async 
     assert.equal(wrongDepartmentAssignment.response.status, 400);
 
     const evidenceBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const invalidEvidence = await request(`/api/complaints/${complaintId}/evidence`, {
+      method: 'POST', headers: { 'Content-Type': 'image/png' }, body: Buffer.from('<script>')
+    }, citizenCookie);
+    assert.equal(invalidEvidence.response.status, 415);
+    const overlongEvidenceDescription = await request(`/api/complaints/${complaintId}/evidence`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'image/png',
+        'X-File-Description': encodeURIComponent('x'.repeat(241))
+      },
+      body: evidenceBytes
+    }, citizenCookie);
+    assert.equal(overlongEvidenceDescription.response.status, 400);
+    assert.match(overlongEvidenceDescription.body.error, /240 characters or fewer/);
     const evidence = await request(`/api/complaints/${complaintId}/evidence`, {
       method: 'POST',
-      headers: { 'Content-Type': 'image/png', 'X-File-Name': encodeURIComponent('proof.png') },
+      headers: {
+        'Content-Type': 'image/png',
+        'X-File-Name': encodeURIComponent('proof.png'),
+        'X-File-Description': encodeURIComponent('Shows the damaged water pipe.')
+      },
       body: evidenceBytes
     }, citizenCookie);
     assert.equal(evidence.response.status, 201);
+    assert.equal(evidence.body.description, 'Shows the damaged water pipe.');
+    const secondEvidence = await request(`/api/complaints/${complaintId}/evidence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png' },
+      body: evidenceBytes
+    }, citizenCookie);
+    assert.equal(secondEvidence.response.status, 400);
+    assert.equal(secondEvidence.body.error, 'A complaint can have at most 1 evidence file.');
+    const complaintWithEvidence = await request(`/api/complaints/${complaintId}`, {}, citizenCookie);
+    assert.equal(
+      complaintWithEvidence.body.evidence.find((item) => item.id === evidence.body.id).description,
+      'Shows the damaged water pipe.'
+    );
     const privateEvidence = await request(evidence.body.url, {}, otherCitizenCookie);
     assert.equal(privateEvidence.response.status, 404);
     const ownEvidence = await request(evidence.body.url, {}, citizenCookie);
@@ -272,22 +336,19 @@ test('authentication, scoped complaint workflows, evidence, and reports', async 
     assert.equal(ownEvidence.response.headers.get('x-content-type-options'), 'nosniff');
     assert.deepEqual(Buffer.from(await ownEvidence.response.arrayBuffer()), evidenceBytes);
 
-    const invalidEvidence = await request(`/api/complaints/${complaintId}/evidence`, {
-      method: 'POST', headers: { 'Content-Type': 'image/png' }, body: Buffer.from('<script>')
+    const secondComplaint = await request('/api/complaints', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Blocked evidence upload', category: 'Other', location: 'Ward 3',
+        description: 'This report checks the total evidence storage limit.'
+      })
     }, citizenCookie);
-    assert.equal(invalidEvidence.response.status, 415);
-    for (let index = 0; index < 4; index += 1) {
-      const additionalEvidence = await request(`/api/complaints/${complaintId}/evidence`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'image/png', 'X-File-Name': encodeURIComponent(`proof-${index}.png`) },
-        body: evidenceBytes
-      }, citizenCookie);
-      assert.equal(additionalEvidence.response.status, 201);
-    }
-    const excessEvidence = await request(`/api/complaints/${complaintId}/evidence`, {
+    assert.equal(secondComplaint.response.status, 201);
+    const overStorageLimit = await request(`/api/complaints/${secondComplaint.body.id}/evidence`, {
       method: 'POST', headers: { 'Content-Type': 'image/png' }, body: evidenceBytes
     }, citizenCookie);
-    assert.equal(excessEvidence.response.status, 400);
+    assert.equal(overStorageLimit.response.status, 507);
+    application.db.prepare('DELETE FROM complaints WHERE id = ?').run(secondComplaint.body.id);
     const oversizedEvidence = await request(`/api/complaints/${complaintId}/evidence`, {
       method: 'POST',
       headers: { 'Content-Type': 'image/png' },

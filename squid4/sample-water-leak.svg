@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" role="img" aria-labelledby="title description">
+  <title id="title">Fictional water leak sample</title>
+  <desc id="description">An illustration of a leaking roadside pipe beside a park curb.</desc>
+  <rect width="720" height="360" rx="20" fill="#eef4ff"/>
+  <rect y="234" width="720" height="126" fill="#d9e2ef"/>
+  <path d="M0 260h720" stroke="#fff" stroke-width="8" stroke-dasharray="34 24"/>
+  <rect x="74" y="88" width="268" height="158" rx="18" fill="#c4e6d3"/>
+  <path d="M88 180c48-72 105-62 148-105 30 42 57 42 94 13v142H88z" fill="#8bc6a3"/>
+  <rect x="342" y="170" width="236" height="34" rx="17" fill="#687c98"/>
+  <rect x="421" y="158" width="24" height="58" rx="8" fill="#40536d"/>
+  <path d="M431 215c-18 25-18 43 0 53 18-10 18-28 0-53z" fill="#3184e8"/>
+  <path d="M480 215c-12 17-12 29 0 36 12-7 12-19 0-36z" fill="#54a4ff"/>
+  <path d="M510 235c-9 13-9 22 0 27 9-5 9-14 0-27z" fill="#54a4ff"/>
+  <rect x="80" y="28" width="560" height="42" rx="21" fill="#fff"/>
+  <circle cx="105" cy="49" r="8" fill="#4e78ff"/>
+  <text x="126" y="55" fill="#243959" font-family="Arial, sans-serif" font-size="16" font-weight="700">FICTIONAL SAMPLE EVIDENCE · NO REAL LOCATION</text>
+</svg>

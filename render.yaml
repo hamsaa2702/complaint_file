@@ -17,6 +17,10 @@ services:
         value: /var/data/resolvetrack.db
       - key: EVIDENCE_DIR
         value: /var/data/private-evidence
+      - key: MAX_EVIDENCE_STORAGE_BYTES
+        value: "536870912"
+      - key: MIN_FREE_DISK_BYTES
+        value: "52428800"
       - key: COOKIE_SECURE
         value: "true"
       - key: TRUST_PROXY
@@ -36,4 +40,8 @@ services:
       - key: SMTP_PASS
         sync: false
       - key: EMAIL_FROM
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
         sync: false

@@ -3,18 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": "^22.0.0"
+    "node": "^26.0.0"
   },
   "scripts": {
     "postinstall": "npm run check:sqlite",
     "check:sqlite": "node -e \"const db = new (require('better-sqlite3'))(':memory:'); db.close()\"",
     "start": "node server.js",
+    "backup": "node backup-data.js",
     "create-user": "node create-user.js",
     "recover-account": "node recover-account.js",
     "test": "node --test"
   },
   "dependencies": {
-    "better-sqlite3": "^11.10.0",
+    "better-sqlite3": "^13.2.0",
     "express": "^5.1.0",
     "nodemailer": "^10.6.7"
   }

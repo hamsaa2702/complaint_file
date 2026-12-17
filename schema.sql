@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS evidence (
   mime_type TEXT NOT NULL,
   size_bytes INTEGER NOT NULL,
   storage_name TEXT NOT NULL,
+  description TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS evidence_complaint_idx ON evidence(complaint_id);

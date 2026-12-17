@@ -6,6 +6,7 @@ const path = require('node:path');
 const express = require('express');
 const Database = require('better-sqlite3');
 const { createMessagingService } = require('./messaging');
+const { createMemoryRateLimitStore, createUpstashRateLimitStore } = require('./rate-limit');
 
 const CATEGORIES = [
   'Garbage collection',
@@ -28,7 +29,11 @@ const DEPARTMENTS = {
 const STATUSES = ['Submitted', 'Under Review', 'In Progress', 'Resolved', 'Escalated', 'Reopened'];
 const OPEN_STATUSES = STATUSES.filter((status) => status !== 'Resolved');
 const MAX_EVIDENCE_BYTES = 5 * 1024 * 1024;
-const MAX_EVIDENCE_PER_COMPLAINT = 5;
+const MAX_EVIDENCE_PER_COMPLAINT = 1;
+const MAX_EVIDENCE_DESCRIPTION_LENGTH = 240;
+const DEFAULT_MAX_EVIDENCE_STORAGE_BYTES = 512 * 1024 * 1024;
+const DEFAULT_MIN_FREE_DISK_BYTES = 50 * 1024 * 1024;
+const MAX_CONFIGURED_STORAGE_BYTES = 100 * 1024 * 1024 * 1024;
 const SESSION_COOKIE = 'resolvetrack_session';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIME_EXTENSIONS = {
@@ -111,6 +116,9 @@ function migrateDatabase(db, evidenceDir) {
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = FULL');
+  db.pragma('secure_delete = ON');
+  db.pragma('journal_size_limit = 67108864');
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -164,6 +172,7 @@ function migrateDatabase(db, evidenceDir) {
       mime_type TEXT NOT NULL,
       size_bytes INTEGER NOT NULL,
       storage_name TEXT NOT NULL,
+      description TEXT,
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS evidence_complaint_idx ON evidence(complaint_id);
@@ -213,6 +222,9 @@ function migrateDatabase(db, evidenceDir) {
     CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
   `);
 
+  const evidenceColumns = new Set(db.prepare('PRAGMA table_info(evidence)').all().map((column) => column.name));
+  if (!evidenceColumns.has('description')) db.exec('ALTER TABLE evidence ADD COLUMN description TEXT');
+
   const columns = new Set(db.prepare('PRAGMA table_info(complaints)').all().map((column) => column.name));
   const additions = {
     owner_id: 'TEXT REFERENCES users(id) ON DELETE SET NULL',
@@ -259,8 +271,8 @@ function migrateDatabase(db, evidenceDir) {
       VALUES (?, ?, ?, ?, ?)
     `);
     const addEvidence = db.prepare(`
-      INSERT INTO evidence (id, complaint_id, original_name, mime_type, size_bytes, storage_name, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO evidence (id, complaint_id, original_name, mime_type, size_bytes, storage_name, description, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const updateLegacy = db.prepare(`
       UPDATE complaints
@@ -319,6 +331,7 @@ function migrateDatabase(db, evidenceDir) {
             mime,
             bytes.length,
             storageName,
+            normalizeText(item.description, MAX_EVIDENCE_DESCRIPTION_LENGTH),
             migratedAt
           );
         }
@@ -343,22 +356,57 @@ function validEvidenceSignature(bytes, mime) {
   return false;
 }
 
+function isWithinDirectory(directory, target) {
+  const relative = path.relative(directory, target);
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
 function createApplication(options = {}) {
+  const environment = options.env || process.env;
   const dbPath = options.dbPath || process.env.DATABASE_PATH || path.join(__dirname, 'resolvetrack.db');
   const evidenceDir = options.evidenceDir || process.env.EVIDENCE_DIR || path.join(__dirname, 'private-evidence');
   const sessionHours = positiveConfig(options.sessionHours ?? process.env.SESSION_HOURS, 12, 'SESSION_HOURS', 720);
   const responseTargetHours = positiveConfig(options.responseTargetHours ?? process.env.RESPONSE_TARGET_HOURS, 72, 'RESPONSE_TARGET_HOURS', 8760);
+  const maxEvidenceStorageBytes = positiveConfig(
+    options.maxEvidenceStorageBytes ?? environment.MAX_EVIDENCE_STORAGE_BYTES,
+    DEFAULT_MAX_EVIDENCE_STORAGE_BYTES,
+    'MAX_EVIDENCE_STORAGE_BYTES',
+    MAX_CONFIGURED_STORAGE_BYTES
+  );
+  const minFreeDiskBytes = positiveConfig(
+    options.minFreeDiskBytes ?? environment.MIN_FREE_DISK_BYTES,
+    DEFAULT_MIN_FREE_DISK_BYTES,
+    'MIN_FREE_DISK_BYTES',
+    MAX_CONFIGURED_STORAGE_BYTES
+  );
+  const rateLimitUrl = environment.UPSTASH_REDIS_REST_URL;
+  const rateLimitToken = environment.UPSTASH_REDIS_REST_TOKEN;
+  if (Boolean(rateLimitUrl) !== Boolean(rateLimitToken)) {
+    throw new Error('Configure both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN, or leave both unset.');
+  }
+  const rateLimitStore = options.rateLimitStore || (rateLimitUrl && rateLimitToken
+    ? createUpstashRateLimitStore(rateLimitUrl, rateLimitToken, options.rateLimitFetch)
+    : createMemoryRateLimitStore());
+  if (environment.NODE_ENV === 'production' && !rateLimitUrl) {
+    console.warn('Shared rate limiting is not configured; limits apply per server process. Configure Upstash Redis for multiple instances.');
+  }
   const cookieSecure = options.cookieSecure !== undefined
     ? options.cookieSecure
-    : process.env.COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production';
+    : environment.COOKIE_SECURE === 'true' || environment.NODE_ENV === 'production';
   fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
   fs.mkdirSync(evidenceDir, { recursive: true, mode: 0o700 });
-  const db = new Database(dbPath);
-  migrateDatabase(db, evidenceDir);
+  const publicDir = fs.realpathSync(path.join(__dirname, 'squid4'));
+  const resolvedEvidenceDir = fs.realpathSync(evidenceDir);
+  const resolvedDbPath = fs.existsSync(dbPath)
+    ? fs.realpathSync(dbPath)
+    : path.join(fs.realpathSync(path.dirname(path.resolve(dbPath))), path.basename(dbPath));
+  if (isWithinDirectory(publicDir, resolvedEvidenceDir) || isWithinDirectory(publicDir, resolvedDbPath)) {
+    throw new Error('DATABASE_PATH and EVIDENCE_DIR must be outside the publicly served website directory.');
+  }
+  const db = new Database(resolvedDbPath);
+  migrateDatabase(db, resolvedEvidenceDir);
   const app = express();
-  const authAttempts = new Map();
   let isClosed = false;
-  const environment = options.env || process.env;
   const authCodeSecret = options.authCodeSecret || environment.AUTH_CODE_SECRET || crypto.randomBytes(32).toString('hex');
   if (environment.NODE_ENV === 'production' && (!environment.AUTH_CODE_SECRET || environment.AUTH_CODE_SECRET.length < 32)) {
     db.close();
@@ -374,40 +422,58 @@ function createApplication(options = {}) {
   const aiModel = environment.AI_MODEL || (useGemini ? 'gemini-3.6-flash' : 'gpt-4o-mini');
   const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(32).toString('hex'));
   const sessionDurationMs = sessionHours * 60 * 60 * 1000;
-  const aiAttempts = new Map();
   db.prepare('DELETE FROM auth_codes WHERE created_at < ?').run(Date.now() - 7 * 24 * 60 * 60 * 1000);
   db.prepare('DELETE FROM password_reset_grants WHERE created_at < ?').run(Date.now() - 7 * 24 * 60 * 60 * 1000);
   db.prepare('DELETE FROM failed_logins WHERE updated_at < ?').run(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
+  if (environment.TRUST_PROXY === 'true') app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': [
+        "default-src 'self'",
+        "base-uri 'self'",
+        "object-src 'none'",
+        "frame-ancestors 'none'",
+        "form-action 'self'",
+        "img-src 'self' data: blob:",
+        "media-src 'self' blob:",
+        "font-src 'self' data:",
+        "style-src 'self' 'unsafe-inline'",
+        "script-src 'self'",
+        "connect-src 'self'"
+      ].join('; '),
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Permissions-Policy': 'camera=(), geolocation=(), microphone=()',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'X-Permitted-Cross-Domain-Policies': 'none'
+    });
+    if (environment.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    }
+    next();
+  });
   app.use(express.json({ limit: '100kb', strict: true }));
   app.use('/api', (req, res, next) => {
-    res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.set({ 'Cache-Control': 'no-store' });
     next();
   });
 
-  function limitAuthRequests(req, res, next) {
-    const now = Date.now();
-    if (authAttempts.size > 5000) {
-      for (const [ip, attempt] of authAttempts) {
-        if (attempt.resetAt <= now) authAttempts.delete(ip);
+  async function limitAuthRequests(req, res, next) {
+    try {
+      const result = await rateLimitStore.take('auth', req.ip || 'unknown', 20, 15 * 60 * 1000);
+      if (!result.allowed) {
+        res.setHeader('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+        return res.status(429).json({ error: 'Too many authentication requests. Try again in 15 minutes.' });
       }
+      next();
+    } catch {
+      console.error('Authentication rate limiting is unavailable; request rejected.');
+      res.status(503).json({ error: 'Authentication is temporarily unavailable. Please try again shortly.' });
     }
-    const key = req.ip;
-    let attempt = authAttempts.get(key);
-    if (attempt && attempt.resetAt <= now) {
-      authAttempts.delete(key);
-      attempt = null;
-    }
-    if (!attempt && authAttempts.size >= 10000) {
-      return res.status(429).json({ error: 'Authentication is temporarily busy. Try again shortly.' });
-    }
-    attempt = attempt || { count: 0, resetAt: now + 15 * 60 * 1000 };
-    if (attempt.count >= 20) return res.status(429).json({ error: 'Too many authentication requests. Try again in 15 minutes.' });
-    attempt.count += 1;
-    authAttempts.set(key, attempt);
-    next();
   }
 
   function isLoopbackRequest(req) {
@@ -694,7 +760,8 @@ function createApplication(options = {}) {
 
   function publicEvidence(complaintId) {
     return db.prepare(`
-      SELECT id, original_name AS name, mime_type AS type, size_bytes AS size, created_at AS createdAt
+      SELECT id, original_name AS name, mime_type AS type, size_bytes AS size,
+        description, created_at AS createdAt
       FROM evidence WHERE complaint_id = ? ORDER BY created_at, id
     `).all(complaintId).map((entry) => ({ ...entry, url: `/api/evidence/${encodeURIComponent(entry.id)}` }));
   }
@@ -1044,17 +1111,16 @@ function createApplication(options = {}) {
       return res.status(400).json({ error: 'Send up to 10 chat messages, with your latest message no longer than 2,000 characters.' });
     }
 
-    const now = Date.now();
-    for (const [userId, attempt] of aiAttempts) {
-      if (attempt.resetAt <= now) aiAttempts.delete(userId);
+    try {
+      const result = await rateLimitStore.take('ai', req.user.id, 10, 60 * 1000);
+      if (!result.allowed) {
+        res.setHeader('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+        return res.status(429).json({ error: 'You have reached the chat limit. Please try again in a minute.' });
+      }
+    } catch {
+      console.error('AI chat rate limiting is unavailable; request rejected.');
+      return res.status(503).json({ error: 'AI chat is temporarily unavailable. Please try again.' });
     }
-    let attempt = aiAttempts.get(req.user.id);
-    if (!attempt || attempt.resetAt <= now) attempt = { count: 0, resetAt: now + 60 * 1000 };
-    if (attempt.count >= 10) {
-      return res.status(429).json({ error: 'You have reached the chat limit. Please try again in a minute.' });
-    }
-    attempt.count += 1;
-    aiAttempts.set(req.user.id, attempt);
 
     let providerResponse;
     try {
@@ -1457,7 +1523,9 @@ function createApplication(options = {}) {
     if (!complaintAccess(row, req.user)) return res.status(404).json({ error: 'Complaint not found.' });
     const evidenceCount = db.prepare('SELECT COUNT(*) AS count FROM evidence WHERE complaint_id = ?').get(row.id).count;
     if (evidenceCount >= MAX_EVIDENCE_PER_COMPLAINT) {
-      return res.status(400).json({ error: `A complaint can have at most ${MAX_EVIDENCE_PER_COMPLAINT} evidence files.` });
+      return res.status(400).json({
+        error: `A complaint can have at most ${MAX_EVIDENCE_PER_COMPLAINT} evidence file${MAX_EVIDENCE_PER_COMPLAINT === 1 ? '' : 's'}.`
+      });
     }
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Choose a non-empty image or video file.' });
     const mime = (req.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -1472,20 +1540,69 @@ function createApplication(options = {}) {
       return res.status(400).json({ error: 'Invalid evidence filename.' });
     }
     const name = path.basename(decodedName).replace(/[^\w .()\-]/g, '_').slice(0, 160) || `evidence${MIME_EXTENSIONS[mime]}`;
+    let decodedDescription;
+    try {
+      decodedDescription = decodeURIComponent(req.get('x-file-description') || '');
+    } catch {
+      return res.status(400).json({ error: 'Invalid evidence description encoding.' });
+    }
+    if (decodedDescription.length > MAX_EVIDENCE_DESCRIPTION_LENGTH) {
+      return res.status(400).json({ error: `Evidence descriptions must be ${MAX_EVIDENCE_DESCRIPTION_LENGTH} characters or fewer.` });
+    }
+    const description = normalizeText(decodedDescription, MAX_EVIDENCE_DESCRIPTION_LENGTH);
     const id = crypto.randomUUID();
     const storageName = `${id}${MIME_EXTENSIONS[mime]}`;
     const createdAt = new Date().toISOString();
-    fs.writeFileSync(path.join(evidenceDir, storageName), req.body, { flag: 'wx', mode: 0o600 });
+    const filePath = path.join(resolvedEvidenceDir, storageName);
+    let freeBytes;
     try {
-      db.prepare(`
-        INSERT INTO evidence (id, complaint_id, original_name, mime_type, size_bytes, storage_name, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(id, row.id, name, mime, req.body.length, storageName, createdAt);
+      const stats = fs.statfsSync(resolvedEvidenceDir);
+      freeBytes = stats.bavail * stats.bsize;
+    } catch {
+      console.error('Evidence disk capacity could not be checked; upload rejected.');
+      return res.status(503).json({ error: 'Evidence storage is temporarily unavailable.' });
+    }
+    if (freeBytes - req.body.length < minFreeDiskBytes) {
+      return res.status(507).json({ error: 'Evidence storage is low on disk space. Contact an administrator.' });
+    }
+    try {
+      fs.writeFileSync(filePath, req.body, { flag: 'wx', mode: 0o600 });
     } catch (error) {
-      fs.unlinkSync(path.join(evidenceDir, storageName));
+      try {
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      } catch {
+        console.error('A partial evidence upload could not be removed; inspect the evidence directory for orphaned files.');
+      }
+      if (error.code === 'ENOSPC') {
+        return res.status(507).json({ error: 'Evidence storage is full. Contact an administrator.' });
+      }
       throw error;
     }
-    res.status(201).json({ id, name, type: mime, size: req.body.length, createdAt, url: `/api/evidence/${encodeURIComponent(id)}` });
+    const saveEvidence = db.transaction(() => {
+      const usedBytes = db.prepare('SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM evidence').get().bytes;
+      if (usedBytes + req.body.length > maxEvidenceStorageBytes) return false;
+      db.prepare(`
+        INSERT INTO evidence (
+          id, complaint_id, original_name, mime_type, size_bytes, storage_name, description, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, row.id, name, mime, req.body.length, storageName, description, createdAt);
+      return true;
+    });
+    let saved;
+    try {
+      saved = saveEvidence.immediate();
+    } catch (error) {
+      fs.unlinkSync(filePath);
+      throw error;
+    }
+    if (!saved) {
+      fs.unlinkSync(filePath);
+      return res.status(507).json({ error: 'Evidence storage has reached its configured limit. Contact an administrator.' });
+    }
+    res.status(201).json({
+      id, name, type: mime, size: req.body.length, description, createdAt,
+      url: `/api/evidence/${encodeURIComponent(id)}`
+    });
   });
 
   app.get('/api/evidence/:id', (req, res) => {
@@ -1495,7 +1612,7 @@ function createApplication(options = {}) {
       WHERE evidence.id = ?
     `).get(req.params.id);
     if (!file || !complaintAccess(file, req.user)) return res.status(404).json({ error: 'Evidence not found.' });
-    const filePath = path.join(evidenceDir, path.basename(file.storage_name));
+    const filePath = path.join(resolvedEvidenceDir, path.basename(file.storage_name));
     if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Evidence file is unavailable.' });
     res.set({
       'Content-Type': file.mime_type,

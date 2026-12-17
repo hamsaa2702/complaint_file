@@ -146,11 +146,25 @@ body.dark .chat-message.user{background:#26345b;border-color:#3a4b7e}
 <div class="form-row"><label for="category">Category *</label><select id="category" required><option value="">Select category</option><option>Garbage collection</option><option>Road damage</option><option>Streetlight</option><option>Water leakage</option><option>Noise</option><option>Bad smell</option><option>Other</option></select></div>
 <div class="form-row"><label for="location">Locality / address *</label><input id="location" required maxlength="140" placeholder="e.g. 3rd Cross, Rajajinagar" /></div>
 <div class="form-row full"><label for="description">Description *</label><textarea id="description" required maxlength="1500" placeholder="Explain the issue and when you noticed it…"></textarea></div>
-<div class="form-row"><label for="evidence" id="evLabel">Evidence (optional)</label><input id="evidence" type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm" /><small id="evHint">Optional. Up to 5 files; JPEG, PNG, GIF, WebP, MP4, or WebM, 5 MB each.</small></div>
+<div class="form-row"><label for="evidence" id="evLabel">Evidence (optional)</label><input id="evidence" type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm" /><small id="evHint">One file per complaint. Accepted types: JPEG, PNG, GIF, WebP, MP4, or WebM; maximum 5 MB.</small></div>
+<div class="form-row full"><label for="evidenceDescription">Evidence description (optional)</label><textarea id="evidenceDescription" aria-describedby="evidenceDescriptionHint" maxlength="240" placeholder="Briefly explain what the file shows or supports…"></textarea><small id="evidenceDescriptionHint">This description is saved with the evidence file; leave blank if not needed.</small></div>
 <div class="form-row"><label for="contact">Contact (optional)</label><input id="contact" maxlength="100" placeholder="Email or phone (avoid sensitive info)" /></div>
 </div></div><div class="modal-foot"><button type="button" class="btn btn-secondary" id="cancelModal">Cancel</button><button type="submit" class="btn btn-primary">Submit complaint →</button></div></form></div></div>
 <div class="toast" id="toast"></div>
 
+<style>
+.evidence-list{display:grid;gap:11px;list-style:none;margin:0;padding:0}
+.evidence-item{border:1px solid var(--line);border-radius:11px;padding:12px;min-width:0}
+.evidence-item-head{display:flex;align-items:center;gap:9px;min-width:0}
+.evidence-type{flex:none;border-radius:20px;background:var(--blue2);color:var(--blue);font-size:10px;font-weight:800;padding:4px 8px}
+.evidence-link{color:var(--ink);font-weight:700;font-size:12px;overflow-wrap:anywhere}
+.evidence-meta{margin-top:5px;color:var(--muted);font-size:11px}
+.evidence-description{margin:8px 0 0;color:var(--muted);font-size:12px}
+.evidence-preview{display:block;width:100%;max-height:240px;object-fit:contain;background:var(--bg);border-radius:8px;margin-top:10px}
+.timeline{list-style:none}
+.timeline .event{padding-left:0}
+.event-time{font-size:11px}
+</style>
 <script src="app.js" defer></script>
 </body>
 </html>

@@ -44,7 +44,14 @@ const demoComplaints = [
     updatedAt: demoTime(5),
     overdue: false,
     description: 'A steady leak is coming from a roadside pipe near the park entrance.',
-    evidence: [],
+    evidence: [{
+      id: 'RT-DEMO-EVIDENCE-1042',
+      name: 'sample-water-leak.svg',
+      type: 'image/svg+xml',
+      createdAt: demoTime(29),
+      description: 'Fictional illustration of water escaping from a pipe beside the park curb.',
+      url: 'sample-water-leak.svg'
+    }],
     history: [
       { title: 'Complaint submitted', at: demoTime(30), by: 'Demo resident', note: 'Report received by the portal.' },
       { title: 'Work started', at: demoTime(5), by: 'Demo service team', note: 'The location has been inspected.' }
@@ -509,9 +516,27 @@ async function openDetail(id) {
     $('#detailHeading').textContent = complaint.id;
     $('#detailSub').textContent = `Submitted ${dateShort(complaint.createdAt)} · Last updated ${fmt(complaint.updatedAt)}`;
     const canManage = ['staff', 'admin'].includes(currentUser.role);
-    const evidence = complaint.evidence.length
-      ? complaint.evidence.map((item) => `<a class="evidence-chip" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">📎 ${esc(item.name)} · ${Math.max(1, Math.ceil(item.size / 1024))} KB</a>`).join('')
-      : '<p class="small-muted">No evidence attached to this complaint.</p>';
+    const evidenceItems = Array.isArray(complaint.evidence) ? complaint.evidence : [];
+    const evidence = evidenceItems.length
+      ? `<ul class="evidence-list">${evidenceItems.map((item) => {
+        const type = typeof item.type === 'string' ? item.type : '';
+        const isImage = /^image\/(?:jpeg|png|gif|webp|svg\+xml)$/i.test(type);
+        const isVideo = /^video\/(mp4|webm)$/i.test(type);
+        const description = typeof item.description === 'string' ? item.description.trim() : '';
+        const mediaPreview = isImage
+          ? `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"><img class="evidence-preview" src="${esc(item.url)}" alt="Preview of ${esc(item.name)}" loading="lazy"></a>`
+          : isVideo
+            ? `<video class="evidence-preview" controls preload="metadata"><source src="${esc(item.url)}" type="${esc(type)}">Video preview is unavailable in this browser.</video>`
+            : '';
+        const size = Number(item.size) > 0 ? `${Math.max(1, Math.ceil(Number(item.size) / 1024))} KB` : '';
+        return `<li class="evidence-item"><div class="evidence-item-head"><span class="evidence-type">${isImage ? 'Image' : isVideo ? 'Video' : 'File'}</span><a class="evidence-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.name || 'Supporting file')}</a></div><div class="evidence-meta">${esc(type || 'Type unavailable')}${size ? ` · ${size}` : ''} · Uploaded ${esc(item.createdAt ? fmt(item.createdAt) : 'date unavailable')}</div>${description ? `<p class="evidence-description">${esc(description)}</p>` : ''}${mediaPreview}</li>`;
+      }).join('')}</ul>`
+      : '<p class="small-muted">No supporting files are attached to this complaint.</p>';
+    const history = Array.isArray(complaint.history) ? [...complaint.history] : [];
+    const timeline = history
+      .sort((first, second) => new Date(first.at).getTime() - new Date(second.at).getTime())
+      .map((event) => `<li class="event"><div class="event-title">${esc(event.title)}</div><div class="event-time"><time datetime="${esc(event.at)}">${esc(fmt(event.at))}</time> · Added by ${esc(event.by || 'Unknown')}</div><div class="event-note">${esc(event.note)}</div></li>`)
+      .join('');
     const actionControls = canManage
       ? `<div class="action-stack"><label for="actionStatus">Update status</label><select id="actionStatus"><option value="">Keep current status</option>${statuses.filter((status) => status !== 'Submitted').map((status) => `<option value="${esc(status)}" ${complaint.status === status ? 'selected' : ''}>${esc(status)}</option>`).join('')}</select><label for="assignStaff">Assign staff</label><select id="assignStaff"><option value="">Keep current assignment</option><option value="__unassign__">Unassigned</option>${staff.map((person) => `<option value="${esc(person.id)}" ${complaint.assignedUserId === person.id ? 'selected' : ''}>${esc(person.name)} · ${esc(person.department)}</option>`).join('')}</select><label for="actionNote">Action note *</label><textarea id="actionNote" maxlength="1000" required placeholder="Describe the action taken…"></textarea><button class="btn btn-primary" id="saveAction">Save update</button></div>`
       : '<p class="detail-desc">Your complaint status and action history are shown here.</p>';
@@ -520,7 +545,36 @@ async function openDetail(id) {
       : staticDemo
         ? '<p class="detail-desc">Read-only sample record. Updates are not saved in this static demo.</p>'
         : '';
-    $('#detailContent').innerHTML = `<div class="detail-grid"><div><div class="detail-card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">${badge(complaint.status)}<span class="small-muted">ID: ${esc(complaint.id)}</span></div><div class="detail-title">${esc(complaint.title)}</div><div class="detail-desc">${esc(complaint.description)}</div><div class="meta-grid"><div><div class="meta-label">Category</div><div class="meta-value">${esc(complaint.category)}</div></div><div><div class="meta-label">Department</div><div class="meta-value">${esc(complaint.department)}</div></div><div><div class="meta-label">Location</div><div class="meta-value">${esc(complaint.location)}</div></div><div><div class="meta-label">Assigned staff</div><div class="meta-value">${esc(complaint.assigned || 'Unassigned')}</div></div><div><div class="meta-label">Submitted</div><div class="meta-value">${dateShort(complaint.createdAt)}</div></div>${Object.hasOwn(complaint, 'contact') ? `<div><div class="meta-label">Contact</div><div class="meta-value">${esc(complaint.contact || 'Not provided')}</div></div>` : ''}</div></div><div class="detail-card"><h3>📎 Evidence</h3>${evidence}</div><div class="detail-card"><h3>🕒 Action history</h3><div class="timeline">${[...complaint.history].reverse().map((event) => `<div class="event"><div class="event-title">${esc(event.title)}</div><div class="event-time">${fmt(event.at)} · ${esc(event.by)}</div><div class="event-note">${esc(event.note)}</div></div>`).join('')}</div></div></div><div><div class="detail-card"><h3>Complaint actions</h3>${actionControls}${selfActions}</div></div></div>`;
+    $('#detailContent').innerHTML = `
+      <div class="detail-grid">
+        <div>
+          <div class="detail-card">
+            <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">${badge(complaint.status)}<span class="small-muted">ID: ${esc(complaint.id)}</span></div>
+            <div class="detail-title">${esc(complaint.title)}</div>
+            <div class="detail-desc">${esc(complaint.description)}</div>
+            <div class="meta-grid">
+              <div><div class="meta-label">Category</div><div class="meta-value">${esc(complaint.category)}</div></div>
+              <div><div class="meta-label">Department</div><div class="meta-value">${esc(complaint.department)}</div></div>
+              <div><div class="meta-label">Location</div><div class="meta-value">${esc(complaint.location)}</div></div>
+              <div><div class="meta-label">Assigned staff</div><div class="meta-value">${esc(complaint.assigned || 'Unassigned')}</div></div>
+              <div><div class="meta-label">Submitted</div><div class="meta-value">${dateShort(complaint.createdAt)}</div></div>
+              ${Object.hasOwn(complaint, 'contact') ? `<div><div class="meta-label">Contact</div><div class="meta-value">${esc(complaint.contact || 'Not provided')}</div></div>` : ''}
+            </div>
+          </div>
+          <div class="detail-card">
+            <h3>📎 Supporting evidence <span class="small-muted">(${evidenceItems.length})</span></h3>
+            ${evidence}
+          </div>
+          <div class="detail-card">
+            <h3>🕒 Updates & resolution timeline</h3>
+            <p class="small-muted">Complaint notes and actions, oldest to newest.</p>
+            ${timeline
+              ? `<ol class="timeline" aria-label="Complaint updates in chronological order">${timeline}</ol>`
+              : '<p class="small-muted">No updates have been recorded.</p>'}
+          </div>
+        </div>
+        <div><div class="detail-card"><h3>Complaint actions</h3>${actionControls}${selfActions}</div></div>
+      </div>`;
     if (complaint.ownerContact?.email || complaint.ownerContact?.phone) {
       const availableContacts = [
         complaint.ownerContact.email && `Email: ${esc(complaint.ownerContact.email)}`,
@@ -601,6 +655,7 @@ async function submitComplaint(event) {
   submitButton.disabled = true;
   submitButton.textContent = 'Saving…';
   const file = $('#evidence').files[0];
+  const evidenceDescription = $('#evidenceDescription').value.trim();
   if (file && file.size > evidenceLimit) {
     toast('Evidence file must be 5 MB or smaller.');
     submitButton.disabled = false;
@@ -624,7 +679,8 @@ async function submitComplaint(event) {
           body: file,
           headers: {
             'Content-Type': file.type,
-            'X-File-Name': encodeURIComponent(file.name)
+            'X-File-Name': encodeURIComponent(file.name),
+            ...(evidenceDescription ? { 'X-File-Description': encodeURIComponent(evidenceDescription) } : {})
           }
         });
       } catch (error) {
@@ -1412,12 +1468,9 @@ setInterval(() => {
 }, 30000);
 
 (async function initialize() {
-  if (staticDemo) {
-    showStaticLogin();
-    return;
-  }
-  if (location.protocol === 'file:') {
-    showAuth('This site needs its server to run. Start the website server and open its URL instead of opening this file directly.');
+  if (staticDemo || location.protocol === 'file:') {
+    staticDemo = true;
+    enterStaticDemo();
     return;
   }
   try {
