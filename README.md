@@ -70,7 +70,9 @@ The fictional UI preview also opens explicitly at `squid4/index.html?demo=1`. Ne
 
 ## Deploy as a website
 
-This project is not configured for static hosting. `render.yaml` defines a Node web service with persistent storage for SQLite and evidence files. Create a Render Blueprint from this repository and provide `GEMINI_API_KEY` and the SMTP settings as private environment values when prompted. The service uses a persistent disk, which may incur hosting charges. Set up SMTP before allowing account registration; production verification codes are not shown in the browser.
+The `squid4` folder is published as a fictional, read-only demo on GitHub Pages by the workflow in `.github/workflows/pages.yml`. Before the first deployment, open this repository's **Settings → Pages** and choose **GitHub Actions** as the build and deployment source. After the workflow succeeds, open <https://hamsaa2702.github.io/complaint_file/?demo=1>. This static preview does not run the Node server, accept accounts or complaints, save changes, or use live Gemini. The server-backed application keeps its existing login.
+
+For the full server-backed application, `render.yaml` defines a Node web service with persistent storage for SQLite and evidence files. Create a Render Blueprint from this repository and provide `GEMINI_API_KEY` and the SMTP settings as private environment values when prompted. The service uses a persistent disk, which may incur hosting charges. Set up SMTP before allowing account registration; production verification codes are not shown in the browser.
 
 To enable question-specific live AI chat, configure `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey). The default model is `gemini-3.6-flash`, using Google's OpenAI-compatible chat endpoint. Optionally set `AI_MODEL` or `AI_API_URL`. `OPENAI_API_KEY` is also supported as a fallback; Gemini is preferred when both keys are set. The live chat endpoint requires an authenticated account and allows up to 10 requests per account per minute.
 
