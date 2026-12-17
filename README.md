@@ -8,7 +8,39 @@ ResolveTrack is a complaint-handling workspace for reporting local issues, organ
 
 > **Demo notice:** Sample complaints, locations, departments, activity, and evidence are fictional. The local/static demo does not submit or store real complaints.
 
-**Static preview:** https://hamsaa2702.github.io/complaint_file/?demo=1
+**Static preview:** <https://hamsaa2702.github.io/complaint_file/?demo=1>
+
+## How to use ResolveTrack
+
+ResolveTrack helps residents report local service issues and lets authorized staff organize evidence, record actions, and explain how a report was resolved. The preview above contains fictional sample records; it is read-only and requires no account.
+
+![Illustrated complaint workflow: describe, route, review, and resolve](squid4/complaint-workflow.svg)
+
+### Submit a complaint
+
+In the server-backed site, choose **New complaint** and complete the required fields:
+
+| Field | What to enter |
+| --- | --- |
+| **Complaint title** | A short summary, such as “Water leaking beside a public walkway.” |
+| **Category** | The closest issue type. This helps suggest the department that should review it; choose **Other** if needed. |
+| **Locality / address** | Where the issue is, using a street, intersection, or nearby public landmark. Avoid unnecessary private details. |
+| **Description** | What happened, when you noticed it, and its visible impact. Keep it factual and do not include contact details here. |
+| **Evidence** | Optional: attach one image or video, up to 5 MB. Accepted types are JPEG, PNG, GIF, WebP, MP4, and WebM. |
+| **Evidence description** | Optional: up to 240 characters describing what the file shows and how it supports the report. |
+| **Contact** | Optional email or phone for follow-up. Share only what is needed. |
+
+### Add useful supporting evidence
+
+Use a clear image of the issue or a short video that gives helpful context. A brief description can point out what to notice without repeating the full complaint.
+
+![Fictional sample evidence illustration of a leaking roadside pipe; no real location](squid4/sample-water-leak.svg)
+
+The SVG above is a fictional demo illustration, not an accepted upload type. Real uploads must use one of the image or video types listed in the form. Avoid including faces, license plates, or unrelated private information.
+
+### Follow updates and review the resolution
+
+Open a report from **All complaints** or use **Track by ID** with its reference. The complaint detail page shows its current status, department, attached evidence, and action history. Timeline entries run oldest to newest and show who added each item and when. Read the final status and action note to understand the recorded resolution; eligible server-backed reports can be escalated or reopened.
 
 ## Explore the pages
 
@@ -38,7 +70,11 @@ ResolveTrack is a complaint-handling workspace for reporting local issues, organ
 
 ## Contents
 
-- [Run locally](#run-the-website-locally)
+- [How to use ResolveTrack](#how-to-use-resolvetrack)
+- [Submit a complaint](#submit-a-complaint)
+- [Supporting evidence](#add-useful-supporting-evidence)
+- [Follow updates](#follow-updates-and-review-the-resolution)
+- [Quick setup and deployment](#quick-setup-and-deployment)
 - [Pages and features](#explore-the-pages)
 - [Accounts and authentication](#accounts-and-authentication)
 - [Database, backups, and storage](#database-migrations-and-demo-data)
@@ -46,33 +82,22 @@ ResolveTrack is a complaint-handling workspace for reporting local issues, organ
 - [Deployment checklist](#deployment-checklist)
 - [Verification](#verification)
 
-## Run the website locally
+## Quick setup and deployment
 
-Use Node.js 26 on Windows (64-bit) with the bundled npm. The project requires Node 26 and uses `better-sqlite3` 13.2 or newer in the 13.x range for its native SQLite binding. Install Node.js 26 from the [official Node.js 26 archive](https://nodejs.org/dist/latest-v26.x/) if needed. In PowerShell, from the project directory, confirm the runtime, install the locked dependencies, and verify SQLite before starting:
+**Try the demo:** [Open the fictional, read-only preview](https://hamsaa2702.github.io/complaint_file/?demo=1). It does not need an account and never saves complaint changes.
+
+**Run the server locally:** Use Node.js 26 on Windows (64-bit). From the repository folder:
 
 ```powershell
-node --version # Should print v26.x.x
-npm.cmd --version
+node --version
 npm.cmd ci
-npm.cmd run check:sqlite
 $env:NODE_ENV = "development"
 $env:AUTH_EMAIL_MODE = "local-test"
 $env:AUTH_CODE_SECRET = (node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
-$env:GEMINI_API_KEY = "set-your-key-in-this-terminal"
 npm.cmd start
 ```
 
-Open <http://localhost:3000> and register an account. In local-test mode, email verification codes are shown only to localhost. The chatbot uses Gemini when `GEMINI_API_KEY` is configured; without it, the app clearly uses local rule-based guidance. Do not put an API key in browser code or commit it to source control.
-
-In PowerShell, use `npm.cmd` rather than `npm` if script execution policy blocks the `npm.ps1` shim. After changing Node versions, run `npm.cmd ci` under Node 26 to reinstall the native addon, then `npm.cmd run check:sqlite`. This Windows Node 26 setup built the addon successfully with Python and Visual Studio Build Tools. If installation reports `node-gyp` errors, install Python 3 and Visual Studio Build Tools with the **Desktop development with C++** workload and a Windows SDK, then rerun `npm.cmd ci`.
-
-The fictional UI preview also opens explicitly at `squid4/index.html?demo=1`. Neither the local-file nor static preview submits or stores real complaints or uses live Gemini.
-
-## Deploy as a website
-
-The `squid4` folder is published as a fictional, read-only demo on GitHub Pages by the workflow in `.github/workflows/pages.yml`. Before the first deployment, open this repository's **Settings → Pages** and choose **GitHub Actions** as the build and deployment source. After the workflow succeeds, open <https://hamsaa2702.github.io/complaint_file/?demo=1>. This static preview does not run the Node server, accept accounts or complaints, save changes, or use live Gemini. The server-backed application keeps its existing login.
-
-For the full server-backed application, `render.yaml` defines a Node web service with persistent storage for SQLite and evidence files. Create a Render Blueprint from this repository and provide `GEMINI_API_KEY` and the SMTP settings as private environment values when prompted. The service uses a persistent disk, which may incur hosting charges. Set up SMTP before allowing account registration; production verification codes are not shown in the browser.
+Open <http://localhost:3000>. For the server-backed deployment, create a Render Blueprint from `render.yaml`, configure its environment and persistent storage, and set up SMTP before allowing account registration. The GitHub Pages site is only a static demo; it does not host the Node API. See [Configuration](#configuration) and the [deployment checklist](#deployment-checklist) for operator details.
 
 To enable question-specific live AI chat, configure `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey). The default model is `gemini-3.6-flash`, using Google's OpenAI-compatible chat endpoint. Optionally set `AI_MODEL` or `AI_API_URL`. `OPENAI_API_KEY` is also supported as a fallback; Gemini is preferred when both keys are set. The live chat endpoint requires an authenticated account and allows up to 10 requests per account per minute.
 

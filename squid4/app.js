@@ -297,8 +297,8 @@ function showApp() {
     $('#complaintPageTitle').textContent = 'Sample complaints';
     $('#complaintPageDescription').textContent = 'Search and filter fictional reports, or open one to view its example history.';
     $('#view-about .page-head h2').textContent = 'About this static demo';
-    $('#view-about .page-head p').textContent = 'This read-only preview uses fictional sample records. Login, complaint submission, evidence uploads, and shared storage are disabled.';
-    $('#view-about .detail-grid').innerHTML = '<div class="detail-card"><h3>Example workflow</h3><p class="detail-desc">The full server-backed application can accept reports, route them to departments, track progress, and retain an action history.</p></div><div class="detail-card"><h3>Static demo limits</h3><p class="detail-desc">Only navigation, sample details, filtering, local analytics, and report export work here. The demo does not save changes or contact a server.</p></div>';
+    $('#view-about .page-head p').textContent = 'Learn how the server-backed portal accepts reports, organizes evidence, and records resolution history.';
+    $('#demoGuideNotice').hidden = false;
   }
 }
 

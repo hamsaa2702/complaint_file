@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300" role="img" aria-labelledby="title description">
+  <title id="title">ResolveTrack complaint workflow</title>
+  <desc id="description">Four steps: describe a local issue, route it to a department, review updates, and record a resolution.</desc>
+  <rect width="1000" height="300" rx="22" fill="#f3f6ff"/>
+  <path d="M240 150h32m216 0h32m216 0h32" fill="none" stroke="#9aace0" stroke-width="4" stroke-linecap="round"/>
+  <path d="m265 141 10 9-10 9m223-18 10 9-10 9m223-18 10 9-10 9" fill="none" stroke="#9aace0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="Arial, sans-serif">
+    <g>
+      <rect x="20" y="35" width="220" height="230" rx="18" fill="#fff" stroke="#dce4f6" stroke-width="2"/>
+      <circle cx="56" cy="73" r="20" fill="#eaf0ff"/>
+      <text x="56" y="78" text-anchor="middle" fill="#315ee8" font-size="13" font-weight="700">01</text>
+      <path d="M45 115h22v28H45zM50 122h12m-12 6h12m-12 6h8" fill="none" stroke="#315ee8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="42" y="177" fill="#17233b" font-size="18" font-weight="700">Describe</text>
+      <text x="42" y="201" fill="#60708a" font-size="13">Title, category, location,</text>
+      <text x="42" y="220" fill="#60708a" font-size="13">and what you observed.</text>
+    </g>
+    <g>
+      <rect x="264" y="35" width="220" height="230" rx="18" fill="#fff" stroke="#dce4f6" stroke-width="2"/>
+      <circle cx="300" cy="73" r="20" fill="#e8f7f2"/>
+      <text x="300" y="78" text-anchor="middle" fill="#138a63" font-size="13" font-weight="700">02</text>
+      <circle cx="296" cy="123" r="7" fill="none" stroke="#138a63" stroke-width="2.5"/>
+      <circle cx="326" cy="112" r="7" fill="none" stroke="#138a63" stroke-width="2.5"/>
+      <circle cx="326" cy="137" r="7" fill="none" stroke="#138a63" stroke-width="2.5"/>
+      <path d="M303 121 319 114m-16 12 16 9" fill="none" stroke="#138a63" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="286" y="177" fill="#17233b" font-size="18" font-weight="700">Route</text>
+      <text x="286" y="201" fill="#60708a" font-size="13">The selected category helps</text>
+      <text x="286" y="220" fill="#60708a" font-size="13">suggest a responsible team.</text>
+    </g>
+    <g>
+      <rect x="508" y="35" width="220" height="230" rx="18" fill="#fff" stroke="#dce4f6" stroke-width="2"/>
+      <circle cx="544" cy="73" r="20" fill="#fff4dc"/>
+      <text x="544" y="78" text-anchor="middle" fill="#a36b06" font-size="13" font-weight="700">03</text>
+      <path d="M540 111v34m0-34h24m-24 17h24m-24 17h24" fill="none" stroke="#a36b06" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="540" cy="111" r="4" fill="#a36b06"/>
+      <circle cx="540" cy="128" r="4" fill="#a36b06"/>
+      <circle cx="540" cy="145" r="4" fill="#a36b06"/>
+      <text x="530" y="177" fill="#17233b" font-size="18" font-weight="700">Review</text>
+      <text x="530" y="201" fill="#60708a" font-size="13">Follow status changes, notes,</text>
+      <text x="530" y="220" fill="#60708a" font-size="13">and evidence in one timeline.</text>
+    </g>
+    <g>
+      <rect x="752" y="35" width="220" height="230" rx="18" fill="#fff" stroke="#dce4f6" stroke-width="2"/>
+      <circle cx="788" cy="73" r="20" fill="#e8f7f2"/>
+      <text x="788" y="78" text-anchor="middle" fill="#138a63" font-size="13" font-weight="700">04</text>
+      <circle cx="792" cy="128" r="17" fill="none" stroke="#138a63" stroke-width="2.5"/>
+      <path d="m783 128 6 6 12-13" fill="none" stroke="#138a63" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="774" y="177" fill="#17233b" font-size="18" font-weight="700">Resolve</text>
+      <text x="774" y="201" fill="#60708a" font-size="13">Read the outcome and the</text>
+      <text x="774" y="220" fill="#60708a" font-size="13">action that closed the report.</text>
+    </g>
+  </g>
+</svg>
