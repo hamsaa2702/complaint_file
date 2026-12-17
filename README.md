@@ -14,7 +14,7 @@ ResolveTrack is a complaint-handling workspace for reporting local issues, organ
 
 ResolveTrack helps residents report local service issues and lets authorized staff organize evidence, record actions, and explain how a report was resolved. The preview above contains fictional sample records; it is read-only and requires no account.
 
-![Illustrated complaint workflow: describe, route, review, and resolve](squid4/complaint-workflow.svg)
+<p><img src="squid4/complaint-workflow.svg" alt="Illustrated complaint workflow: describe, route, review, and resolve" width="900"></p>
 
 ### Submit a complaint
 
@@ -34,7 +34,7 @@ In the server-backed site, choose **New complaint** and complete the required fi
 
 Use a clear image of the issue or a short video that gives helpful context. A brief description can point out what to notice without repeating the full complaint.
 
-![Fictional sample evidence illustration of a leaking roadside pipe; no real location](squid4/sample-water-leak.svg)
+<p><img src="squid4/sample-water-leak.svg" alt="Fictional sample evidence illustration of a leaking roadside pipe; no real location" width="720"></p>
 
 The SVG above is a fictional demo illustration, not an accepted upload type. Real uploads must use one of the image or video types listed in the form. Avoid including faces, license plates, or unrelated private information.
 
